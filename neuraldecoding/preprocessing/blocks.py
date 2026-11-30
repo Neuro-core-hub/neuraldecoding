@@ -1749,4 +1749,93 @@ class CycleGanBlock(DataProcessingBlock):
 			# data_out['behaviour_test'] = cGAN.dayk_Y_test
 			return data_out, interpipe
 		
+class CycleGanLoadBlock(DataProcessingBlock):
+	"""
+	Loads pre-computed CycleGAN-aligned neural data from .npz checkpoints,
+	splits behaviour matching CycleGAN's internal split (no trial_idx),
+	and outputs neural_train/test (from npz) + behaviour_train/test (split).
+	"""
 
+	def __init__(self,
+				checkpoint_save_dir,
+				train_test_split = 0.8,
+				is_optimized = False,
+				day0 = None,
+				verbose = False,
+				location = ['neural', 'behaviour'],
+				data_keys = ['neural_train', 'neural_test', 'behaviour_train', 'behaviour_test'],
+				):
+		"""
+		Args:
+			checkpoint_save_dir (str): Directory containing the saved transformed_*.npz files.
+			train_test_split (float): Ratio CycleGAN used (default 0.8).
+			is_optimized (bool): Whether to look for _optimized or _nonoptimized npz files.
+			day0 (str): The day0 date string (e.g. '20200127'). Set via conf.update per outer loop.
+			verbose (bool): Print progress messages.
+			location (list): Keys for [neural, behaviour] in the input data dict.
+			data_keys (list): Keys for [neural_train, neural_test, behaviour_train, behaviour_test] in output dict.
+		"""
+		super().__init__()
+		self.checkpoint_save_dir = checkpoint_save_dir
+		self.train_test_split = train_test_split
+		self.is_optimized = is_optimized
+		self.day0 = day0
+		self.verbose = verbose
+		self.location = location
+		self.data_keys = data_keys
+
+	def transform(self, data, interpipe):
+		from neuraldecoding.utils import data_split_trial
+
+		if self.day0 is None:
+			raise ValueError("CycleGanLoadBlock requires day0 to be set (via config or conf.update).")
+
+		if 'dayk' not in interpipe:
+			raise ValueError(
+				"CycleGanLoadBlock needs interpipe['dayk']. "
+				"Set it via params={'is_train': False, 'dayk': day} when calling preprocess_pipeline."
+			)
+		dayk = interpipe['dayk']
+
+		# Build npz path
+		suffix = '_optimized' if self.is_optimized else '_nonoptimized'
+		npz_path = os.path.join(
+			self.checkpoint_save_dir,
+			f'transformed_{self.day0}_{dayk}{suffix}.npz'
+		)
+		if not os.path.exists(npz_path):
+			raise FileNotFoundError(f"CycleGAN transformed data not found: {npz_path}")
+		if self.verbose:
+			print(f"  CycleGanLoadBlock loading {npz_path}")
+
+		npz = np.load(npz_path)
+		dayk_train_aligned = npz['dayk_train_aligned']
+		dayk_test_aligned = npz['dayk_test_aligned']
+
+		# Split behaviour with the same call CycleGAN used: no trial_idx, no seed
+		neural = data[self.location[0]]
+		behaviour = data[self.location[1]]
+		(_, behaviour_train), (_, behaviour_test) = data_split_trial(
+			neural, behaviour, split_ratio=self.train_test_split
+		)
+
+		# Sanity check shapes match
+		if behaviour_train.shape[0] != dayk_train_aligned.shape[0]:
+			raise ValueError(
+				f"behaviour_train length {behaviour_train.shape[0]} doesn't match "
+				f"loaded neural_train length {dayk_train_aligned.shape[0]}. "
+				f"train_test_split={self.train_test_split} may not match what CycleGAN used."
+			)
+		if behaviour_test.shape[0] != dayk_test_aligned.shape[0]:
+			raise ValueError(
+				f"behaviour_test length {behaviour_test.shape[0]} doesn't match "
+				f"loaded neural_test length {dayk_test_aligned.shape[0]}."
+			)
+
+		data_out = {
+			self.data_keys[0]: dayk_train_aligned,
+			self.data_keys[1]: dayk_test_aligned,
+			self.data_keys[2]: behaviour_train,
+			self.data_keys[3]: behaviour_test,
+		}
+		return data_out, interpipe
