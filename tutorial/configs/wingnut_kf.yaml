@@ -1,0 +1,88 @@
+defaults:
+  - _self_
+
+trainer:
+  model:
+    type: KalmanFilter
+    params: 
+      append_ones_y: True
+      num_channels: 8
+      num_outputs: 4
+      start_y: null
+      zero_poisition_uncertainty: True
+
+  evaluation:
+    metrics:
+      - correlation
+      - mse
+  training: {}
+decoder:
+  type: KF
+
+preprocessing:
+  order: [dict, xfilt, yfilt, xpc, movement_onset_detection, feat, split, trainer]
+  content:
+    dict:
+      type: Dataset2DictBlock
+      params:
+        skip_first_n_trials: 1
+        data_keys: ["neural", "behavior"]
+        neural_nwb_loc: "acquisition.neural"
+        behavior_nwb_loc: "acquisition.continuous"
+        nwb_trial_start_times_loc: "trials.start_time"
+        nwb_trial_end_times_loc: "trials.stop_time"
+        nwb_targets_loc: "trials.targets"
+    xfilt:
+      type: IndexSelectorBlock
+      params:
+        location: ["neural"]
+        indices: [0, 2, 4, 6, 8, 10, 12, 14]
+    yfilt:
+      type: IndexSelectorBlock
+      params:
+        location: ["behavior"]
+        indices: [0, 2]
+    xpc:
+      type: RawToXPC
+      params:
+        location_data: "neural"
+        location_ts: "neural_ts"
+        output_location: "neural_xpc"
+        output_ts_key: "neural_ts_xpc"
+    movement_onset_detection:
+      type: MovementOnsetDetectionBlock
+      params:
+        location_emg: "neural_xpc"
+        location_times: "neural_ts_xpc"
+        output_key: "onsets"
+        detection_config:
+          fs: 1000
+    feat:
+      type: FeatureExtractionBlock
+      params:
+        location_data: ["neural","behavior"]
+        location_ts: ["neural_ts","behavior_ts"]
+        feature_extractor_config:
+          channels: 8
+          feature_type: [["mav"],["mean", "vel"]]
+          feature_params: [{}, {}]
+          bin_size_ms: 50
+    split:
+      type: DataSplitBlock
+      params:
+        location: ["neural","behavior"]
+        split_ratio: 0.8
+        split_seed: 42
+        data_keys: ["neural_train", "neural_test", "behavior_train", "behavior_test"]
+        shuffle: False
+    trainer:
+      type: Dict2TrainerBlock
+      params:
+        location: ['neural_train', 'neural_test', 'behavior_train', 'behavior_test']
+
+dataset:
+  dataset_type: nwb
+  autoload: True
+  save_path: null
+  dataset_parameters: 
+    nwb_file: Z:/Data/Humans/RPNI/C-P2/2025-11-24/Run-002/Run-002.nwb

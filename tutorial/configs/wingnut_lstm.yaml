@@ -1,0 +1,160 @@
+# Trainer config
+trainer:
+  model:
+    type: LSTM
+    params:
+      input_size: 8
+      num_outputs: 4
+      hidden_size: 300
+      num_layers: 1  
+      rnn_type: lstm
+      device: cuda  
+      dropout_input: False 
+      drop_prob: 0.0
+      
+  optimizer:
+    type: AdamW
+    params:
+      lr: 0.0002
+      weight_decay: 0.003
+
+  scheduler:
+    type: ReduceLROnPlateau
+    params:
+      mode: 'min'
+      factor: 0.5
+      patience: 8
+
+  loss_func:
+    type: MSELoss
+    params: {}
+
+  training:
+    num_epochs: 1000000
+    max_iters: null
+    device: cuda # cuda , if avail 
+    print_results: True
+    print_every: 100
+    print_on: 'iters'
+    clear_cache: False
+    take_best: True
+    batch_size: 32
+    min_lr_plateau: 0.00009 # two steps
+    full_batch_valid: True
+
+  evaluation:
+    metrics: ["loss", "correlation", "mse"]
+    compute_train: [True, False, False]
+    params: 
+      loss: {}
+      correlation: {}
+      mse: {}
+
+# Preprocessing config
+preprocessing:
+  order: [dict, xfilt, yfilt, xpc, movement_onset_detection, feat, split, xnorm, ynorm, trainhist, testhist, tensor, dataset]
+  content:
+    dict:
+      type: Dataset2DictBlock
+      params:
+        skip_first_n_trials: 1
+        neural_nwb_loc: "acquisition.neural"
+        behavior_nwb_loc: "acquisition.continuous"
+        nwb_trial_start_times_loc: "trials.start_time"
+        nwb_trial_end_times_loc: "trials.stop_time"
+        nwb_targets_loc: "trials.targets"
+    xfilt:
+      type: IndexSelectorBlock
+      params:
+        location: [neural]
+        indices: [0,2,4,6,8,10,12,14]
+    yfilt:
+      type: IndexSelectorBlock
+      params:
+        location: [behavior]
+        indices: &fingers [0,2]
+    xpc:
+      type: RawToXPC
+      params:
+        location_data: "neural"
+        location_ts: "neural_ts"
+        output_location: "neural_xpc"
+        output_ts_key: "neural_ts_xpc"
+    movement_onset_detection:
+      type: MovementOnsetDetectionBlock
+      params:
+        location_emg: "neural_xpc"
+        location_times: "neural_ts_xpc"
+        output_key: "onsets"
+        detection_config:
+          fs: 1000
+    feat: 
+      type: FeatureExtractionBlock
+      params:
+        location_data: ["neural","behavior"]
+        location_ts: ["neural_ts","behavior_ts"]
+        feature_extractor_config:
+          channels: 16
+          feature_type: [["mav"],["mean", "vel"]]
+          feature_params: [{}, {}]
+          bin_size_ms: 50
+          target_filter: *fingers
+    split:
+      type: DataSplitBlock
+      params:
+        data_keys: ['neural_train', 'neural_test', 'behavior_train', 'behavior_test']
+        split_ratio: 0.8
+        split_seed: 42
+    xnorm:
+      type: NormalizationBlock
+      params:
+        location: [neural_train, neural_test]
+        method: sklearn
+        normalizer_params:
+          type: StandardScaler # None if normalizer_method is not 'sklearn'
+          is_save: False
+          params: {}
+          save_denorm_data_ram: True
+          save_normalizer_ram: True
+    ynorm:
+      type: NormalizationBlock
+      params:
+        location: [behavior_train, behavior_test]
+        method: sklearn
+        normalizer_params:
+          type: StandardScaler # None if normalizer_method is not 'sklearn'
+          is_save: False
+          params: {}
+          save_denorm_data_ram: True
+          save_normalizer_ram: True
+    trainhist:
+      type: AddHistoryBlock
+      params:
+        location: neural_train
+        seq_length: 20
+    testhist:
+      type: AddHistoryBlock
+      params:
+        location: neural_test
+        seq_length: 20
+    tensor:
+      type: EnforceTensorBlock
+      params:
+        device: cuda
+        dtype: float32
+    dataset:
+      type: Dict2TrainerBlock
+      params:
+        location: ['neural_train', 'neural_test', 'behavior_train', 'behavior_test']
+
+  model_conf_append:
+    - content.trainhist.params.leadup
+
+# Dataset config
+dataset:
+  dataset_type: nwb
+  autoload: True
+  save_path: null
+  dataset_parameters:
+    nwb_file: Z:/Data/Humans/RPNI/C-P2/2025-11-24/Run-002/Run-002.nwb
+
