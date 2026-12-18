@@ -121,7 +121,7 @@ def data_split_trial(x, y, trial_idx=None, split_ratio=0.8, seed=42, shuffle=Fal
     if len(y) != n:
         raise ValueError("x and y must have the same length.")
     
-    if isinstance(dataset_ratio, float):
+    if isinstance(dataset_ratio, (int, float)):
         dataset_ratio = [dataset_ratio]
     
     assert sum(dataset_ratio) == 1, "dataset_ratio must sum to 1"
@@ -298,7 +298,7 @@ def data_split_trial_splice(x, y, trial_idx=None, split_ratio=0.8, seed=42, shuf
     if len(y) != n:
         raise ValueError("x and y must have the same length.")
     
-    if isinstance(dataset_ratio, float):
+    if isinstance(dataset_ratio, (int, float)):
         dataset_ratio = [dataset_ratio]
     
     assert sum(dataset_ratio) == 1, "dataset_ratio must sum to 1"
