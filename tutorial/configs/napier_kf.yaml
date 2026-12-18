@@ -1,0 +1,75 @@
+# Trainer config
+trainer:
+  model:
+    type: KalmanFilter
+    params: 
+      append_ones_y: True
+      num_channels: 8
+      num_outputs: 4
+      start_y: null
+      zero_position_uncertainty: False
+  evaluation:
+    metrics:
+      - correlation
+      - mse
+  training: {}
+
+preprocessing:
+  order: [dict, xfilt, yfilt, feat, split, dataset]
+  content:
+    dict:
+      type: Dataset2DictBlock
+      params:
+        neural_nwb_loc: "processing.ecephys.EMG"
+        behavior_nwb_loc: "processing.behavior.finger_angles"
+        nwb_trial_start_times_loc: "trials.start_time"
+        nwb_trial_end_times_loc: "trials.stop_time"
+        nwb_targets_loc: "trials.TargetPos"
+        skip_first_n_trials: 2
+    xfilt:
+      type: IndexSelectorBlock
+      params:
+        location: [neural]
+        indices: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    yfilt:
+      type: IndexSelectorBlock
+      params:
+        location: [behavior]
+        location_interpipe: [targets]
+        indices: &fingers [1,3]
+    feat: 
+      type: FeatureExtractionBlock
+      params:
+        location_data: ["neural","behavior"]
+        location_ts: ["neural_ts","behavior_ts"]
+        feature_extractor_config:
+          channels: 16
+          feature_type: [["mav"],["mean", "vel"]]
+          feature_params: [{}, {}]
+          bin_size_ms: 32
+    split:
+      type: DataSplitBlock
+      params:
+        data_keys: ['neural_train', 'neural_val', 'neural_test', 'behavior_train', 'behavior_val', 'behavior_test']
+        split_ratio: [0.7, 0.1, 0.2]
+        split_seed: 42
+    dataset:
+      type: Dict2TrainerBlock
+      params:
+        location: ['neural_train', 'neural_val', 'behavior_train', 'behavior_val']
+
+# Dataset config
+dataset:
+  dataset_type: zstruct
+  autoload: True
+  save_path: null
+  dataset_parameters:
+    overwrite: False
+    experiment_type: monkey_emg_16_96
+    server_dir: Z:/Data/Monkeys/
+    alt_filepath: null
+    subject: Joker
+    subject_id: "Monkey N"
+    date: 2025-06-18
+    run: 2
+

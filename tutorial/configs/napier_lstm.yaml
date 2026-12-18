@@ -1,0 +1,167 @@
+# Trainer config
+trainer:
+  model:
+    type: LSTM
+    params:
+      input_size: 16
+      num_outputs: 4
+      hidden_size: 300
+      num_layers: 1
+      rnn_type: lstm
+      device: cuda  
+      dropout_input: False 
+      drop_prob: 0.0
+      
+  optimizer:
+    type: AdamW
+    params:
+      lr: 2e-4
+      weight_decay: 0.003
+
+  scheduler:
+    type: ReduceLROnPlateau
+    params:
+      mode: 'min'
+      factor: 0.5
+      patience: 8
+
+  loss_func:
+    type: MSELoss
+    params: {}
+
+  training:
+    num_epochs: 1000000 # excessive to use early stopping
+    max_iters: null
+    device: cuda # cuda , if avail 
+    print_results: True
+    print_every: 100
+    print_on: 'iters'
+    clear_cache: False
+    take_best: True
+    batch_size: 64
+    min_lr_plateau: 0.00009 # two steps
+    full_batch_valid: True
+
+  evaluation:
+    metrics: ["loss", "correlation", "mse"]
+    compute_train: [True, False, False]
+    params: 
+      loss: {}
+      correlation: {}
+      mse: {}
+
+# Preprocessing config
+preprocessing:
+  order: [dict, xfilt, yfilt, feat, split, xnorm, ynorm, trainhist, testhist, tensor, dataset]
+  #order: [load]
+  content:
+    dict:
+      type: Dataset2DictBlock
+      params:
+        neural_nwb_loc: "processing.ecephys.EMG"
+        behavior_nwb_loc: "processing.behavior.finger_angles"
+        nwb_trial_start_times_loc: "trials.start_time"
+        nwb_trial_end_times_loc: "trials.stop_time"
+        nwb_targets_loc: "trials.TargetPos"
+        skip_first_n_trials: 2
+    xfilt:
+      type: IndexSelectorBlock
+      params:
+        location: [neural]
+        indices: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15]
+    yfilt:
+      type: IndexSelectorBlock
+      params:
+        location: [behavior]
+        location_interpipe: [targets]
+        indices: &fingers [1,3]
+    feat: 
+      type: FeatureExtractionBlock
+      params:
+        location_data: ["neural","behavior"]
+        location_ts: ["neural_ts","behavior_ts"]
+        feature_extractor_config:
+          channels: 16
+          feature_type: [["mav"],["mean", "vel"]]
+          feature_params: [{}, {}]
+          bin_size_ms: 50
+    split:
+      type: DataSplitBlock
+      params:
+        data_keys: ['neural_train', 'neural_val', 'neural_test', 'behavior_train', 'behavior_val', 'behavior_test']
+        split_ratio: [0.7, 0.1, 0.2]
+        split_seed: 42
+    save:
+      type: SaveDataBlock
+      params:
+        save_path: 'D:\Documents\neurocore_local_dump\monkey_mid_preprocessed'
+    load:
+      type: LoadDataBlock
+      params:
+        load_path: 'D:\Documents\neurocore_local_dump\monkey_mid_preprocessed'
+    #sigmoid:
+    #  type: LabelModificationBlock
+    #  params:
+    #    nicknames: sigrep
+    #    param_dict:
+    #      sigrep:
+    #        mod_type: sigmoid_replacement
+    #        sigmoid_k: 4
+    #        center: 0.5
+    xnorm:
+      type: NormalizationBlock
+      params:
+        location: [neural_train, neural_val, neural_test]
+        method: sklearn
+        normalizer_params:
+          type: StandardScaler # None if normalizer_method is not 'sklearn'
+          is_save: False
+          params: {}
+          save_denorm_data_ram: True
+          save_normalizer_ram: True
+    ynorm:
+      type: NormalizationBlock
+      params:
+        location: [behavior_train, behavior_val, behavior_test]
+        method: sklearn
+        normalizer_params:
+          type: StandardScaler # None if normalizer_method is not 'sklearn'
+          is_save: False
+          params: {}
+          save_denorm_data_ram: True
+          save_normalizer_ram: True
+    trainhist:
+      type: AddHistoryBlock
+      params:
+        location: neural_train
+        seq_length: 20
+    testhist:
+      type: AddHistoryBlock
+      params:
+        location: [neural_val, neural_test]
+        seq_length: 20
+    tensor:
+      type: EnforceTensorBlock
+      params:
+        device: cuda
+        dtype: float32
+    dataset:
+      type: Dict2TrainerBlock
+      params:
+        location: ['neural_train', 'neural_val', 'behavior_train', 'behavior_val']
+
+# Dataset config
+dataset:
+  dataset_type: zstruct
+  autoload: True
+  save_path: null
+  dataset_parameters:
+    overwrite: False
+    experiment_type: monkey_emg_16_96
+    server_dir: Z:/Data/Monkeys/
+    alt_filepath: null
+    subject: Joker
+    subject_id: "Monkey N"
+    date: x
+    run: x
+
